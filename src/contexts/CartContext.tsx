@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { CartItem, LocalOrderRecord, Product, SavedCustomerProfile } from '../types';
 
 const CART_KEY = 'tazasabzi_cart_v1';
-const PROFILE_KEY = 'tazasabzi_customer_profile_v1';
+const PROFILE_KEY = 'tazasabzi_customer_profile_v2';
 const HISTORY_KEY = 'tazasabzi_order_history_v1';
 
 interface CartContextValue {

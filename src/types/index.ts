@@ -5,7 +5,7 @@ export type ProductUnit = 'kg' | 'dozen' | 'bunch';
 export type DeliverySlot = 'morning' | 'evening';
 export type OrderStatus = 'new' | 'preparing' | 'out_for_delivery' | 'delivered';
 export type PaymentMethod = 'cod' | 'jazzcash' | 'easypaisa';
-export type PaymentStatus = 'pending' | 'paid';
+export type PaymentStatus = 'pending' | 'pending_verification' | 'paid';
 export type ExpenseCategory = 'petrol' | 'rider_salary' | 'packing' | 'mobile_load' | 'other';
 
 export interface Colony {
@@ -54,14 +54,16 @@ export interface Order {
   houseNo: string;
   deliverySlot: DeliverySlot;
   note: string;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   items: OrderItem[];
   subtotal: number;
   deliveryFee: number;
   total: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
+  transactionId: string;
+  senderNumber: string;
   status: OrderStatus;
   riderId: string;
   riderName: string;
@@ -76,8 +78,8 @@ export interface Customer {
   phone: string;
   lastHouseNo: string;
   lastColonySlug: string;
-  lastLat: number;
-  lastLng: number;
+  lastLat: number | null;
+  lastLng: number | null;
   totalOrders: number;
   totalSpent: number;
   updatedAt?: unknown;
@@ -170,6 +172,14 @@ export interface BusinessSettings {
   whatsappNumber: string;
   deliveryFee: number;
   freeDeliveryAbove: number;
+  jazzcashEnabled: boolean;
+  jazzcashTitle: string;
+  jazzcashNumber: string;
+  jazzcashQr: string;
+  easypaisaEnabled: boolean;
+  easypaisaTitle: string;
+  easypaisaNumber: string;
+  easypaisaQr: string;
   updatedAt?: unknown;
 }
 
@@ -183,8 +193,8 @@ export interface SavedCustomerProfile {
   phone: string;
   houseNo: string;
   deliverySlot: DeliverySlot;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   colonySlug: string;
 }
 
@@ -198,12 +208,16 @@ export interface LocalOrderRecord {
   houseNo: string;
   deliverySlot: DeliverySlot;
   note: string;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   items: OrderItem[];
   subtotal: number;
   deliveryFee: number;
   total: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  transactionId: string;
+  senderNumber: string;
   status: OrderStatus;
   dateKey: string;
   createdAtIso: string;

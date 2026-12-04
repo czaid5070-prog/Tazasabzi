@@ -1,22 +1,38 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Clock, Globe, KeyRound, ShoppingBasket, Sprout } from 'lucide-react';
-import { AdminPanel } from './components/AdminPanel';
-import { CheckoutModal } from './components/CheckoutModal';
 import { CustomerStorefront } from './components/CustomerStorefront';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { LoginPage } from './components/LoginPage';
-import { OrderConfirmationView } from './components/OrderConfirmationView';
-import { OrderHistoryPage } from './components/OrderHistoryPage';
-import { OrderStatusPage } from './components/OrderStatusPage';
+import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallBanner';
-import { RiderPanel } from './components/RiderPanel';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { CartProvider, useCart } from './contexts/CartContext';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
-import { DEFAULT_SETTINGS, SAMPLE_COLONIES, SAMPLE_PRODUCTS } from './data/seedData';
-import { fetchBusinessSettings, fetchColonies, fetchProducts } from './lib/firestoreService';
+import {
+  fetchBusinessSettings,
+  fetchColonies,
+  fetchProducts,
+  getCachedColonies,
+  getCachedProducts,
+  getCachedSettings,
+  hasCachedColonies,
+  hasCachedProducts,
+} from './lib/firestoreService';
 import type { BusinessSettings, Colony, LocalOrderRecord, Product } from './types';
 import { calculateCartTotals, formatRs } from './utils/calculations';
+
+const LazyAdminPanel = React.lazy(() =>
+  import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
+);
+const LazyRiderPanel = React.lazy(() =>
+  import('./components/RiderPanel').then((m) => ({ default: m.RiderPanel }))
+);
+const LazyLoginPage = React.lazy(() =>
+  import('./components/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const LazyCheckoutModal = React.lazy(() => import('./components/CheckoutModal'));
+const LazyOrderConfirmationView = React.lazy(() => import('./components/OrderConfirmationView'));
+const LazyOrderHistoryPage = React.lazy(() => import('./components/OrderHistoryPage'));
+const LazyOrderStatusPage = React.lazy(() => import('./components/OrderStatusPage'));
 
 type RouteView =
   | { name: 'shop'; colonySlug?: string }
@@ -44,16 +60,27 @@ function parseLocationRoute(): RouteView {
   return { name: 'shop' };
 }
 
+function PanelSkeleton() {
+  return (
+    <div className="max-w-3xl mx-auto py-8 px-4 space-y-4 animate-pulse">
+      <div className="h-8 bg-stone-200 rounded-xl w-48" />
+      <div className="h-44 bg-stone-200 rounded-3xl" />
+    </div>
+  );
+}
+
 function AppContent() {
   const { lang, toggleLang, t } = useLanguage();
   const { role, loading: authLoading } = useAuth();
   const { items } = useCart();
 
   const [route, setRoute] = useState<RouteView>(() => parseLocationRoute());
-  const [products, setProducts] = useState<Product[]>(SAMPLE_PRODUCTS);
-  const [colonies, setColonies] = useState<Colony[]>(SAMPLE_COLONIES);
-  const [settings, setSettings] = useState<BusinessSettings>(DEFAULT_SETTINGS);
-  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [products, setProducts] = useState<Product[]>(() => getCachedProducts());
+  const [colonies, setColonies] = useState<Colony[]>(() => getCachedColonies());
+  const [settings, setSettings] = useState<BusinessSettings>(() => getCachedSettings());
+  const [loadingProducts, setLoadingProducts] = useState<boolean>(() => !hasCachedProducts());
+  const [loadingColonies, setLoadingColonies] = useState<boolean>(() => !hasCachedColonies());
+  const [rootColonySlug, setRootColonySlug] = useState<string>('');
   const [cartOpen, setCartOpen] = useState(false);
 
   const navigateTo = useCallback((nextPath: string, nextRoute: RouteView) => {
@@ -71,7 +98,6 @@ function AppContent() {
   }, []);
 
   const loadPublicCatalog = useCallback(async () => {
-    setLoadingCatalog(true);
     try {
       const [prodRes, colRes, setRes] = await Promise.all([
         fetchProducts(),
@@ -82,7 +108,8 @@ function AppContent() {
       setColonies(colRes.colonies);
       setSettings(setRes);
     } finally {
-      setLoadingCatalog(false);
+      setLoadingProducts(false);
+      setLoadingColonies(false);
     }
   }, []);
 
@@ -103,13 +130,19 @@ function AppContent() {
     }
   }, [authLoading, role, route.name, navigateTo]);
 
-  const selectedColony = useMemo(() => {
-    if (route.name === 'shop' && route.colonySlug) {
-      const matched = colonies.find((c) => c.slug === route.colonySlug);
-      if (matched) return matched;
+  const lockedColonySlug = route.name === 'shop' ? route.colonySlug : undefined;
+
+  const selectedColony = useMemo<Colony | null>(() => {
+    const active = colonies.filter((c) => c.active);
+    if (lockedColonySlug) {
+      return active.find((c) => c.slug === lockedColonySlug) ?? null;
     }
-    return colonies[0] ?? SAMPLE_COLONIES[0];
-  }, [route, colonies]);
+    if (rootColonySlug) {
+      const chosen = active.find((c) => c.slug === rootColonySlug);
+      if (chosen) return chosen;
+    }
+    return active[0] ?? null;
+  }, [lockedColonySlug, rootColonySlug, colonies]);
 
   const cartTotals = useMemo(
     () => calculateCartTotals(items, settings.deliveryFee, settings.freeDeliveryAbove),
@@ -203,72 +236,99 @@ function AppContent() {
             products={products}
             colonies={colonies}
             selectedColony={selectedColony}
-            onSelectColony={(col) => navigateTo(`/c/${col.slug}`, { name: 'shop', colonySlug: col.slug })}
+            lockedColonySlug={lockedColonySlug}
+            onSelectColony={(col) => {
+              setRootColonySlug(col.slug);
+              navigateTo(`/c/${col.slug}`, { name: 'shop', colonySlug: col.slug });
+            }}
+            onGoHome={() => navigateTo('/', { name: 'shop' })}
             settings={settings}
-            loading={loadingCatalog}
+            productsLoading={loadingProducts}
+            coloniesLoading={loadingColonies}
             onOpenCart={() => setCartOpen(true)}
           />
         )}
 
         {route.name === 'confirmation' && (
-          <OrderConfirmationView
-            order={route.order}
-            settings={settings}
-            onTrackOrder={(oid) => navigateTo(`/order/${oid}`, { name: 'order_status', orderId: oid })}
-            onBackToShop={() => navigateTo('/', { name: 'shop' })}
-          />
+          <Suspense fallback={<PanelSkeleton />}>
+            <LazyOrderConfirmationView
+              order={route.order}
+              settings={settings}
+              onTrackOrder={(oid) => navigateTo(`/order/${oid}`, { name: 'order_status', orderId: oid })}
+              onBackToShop={() => navigateTo('/', { name: 'shop' })}
+            />
+          </Suspense>
         )}
 
         {route.name === 'order_status' && (
-          <OrderStatusPage
-            orderId={route.orderId}
-            onBack={() => navigateTo('/', { name: 'shop' })}
-          />
+          <Suspense fallback={<PanelSkeleton />}>
+            <LazyOrderStatusPage
+              orderId={route.orderId}
+              onBack={() => navigateTo('/', { name: 'shop' })}
+            />
+          </Suspense>
         )}
 
         {route.name === 'history' && (
-          <OrderHistoryPage
-            products={products}
-            onRepeatToCart={() => {
-              navigateTo('/', { name: 'shop' });
-              setCartOpen(true);
-            }}
-            onTrackOrder={(oid) => navigateTo(`/order/${oid}`, { name: 'order_status', orderId: oid })}
-          />
+          <Suspense fallback={<PanelSkeleton />}>
+            <LazyOrderHistoryPage
+              products={products}
+              onRepeatToCart={() => {
+                navigateTo('/', { name: 'shop' });
+                setCartOpen(true);
+              }}
+              onTrackOrder={(oid) => navigateTo(`/order/${oid}`, { name: 'order_status', orderId: oid })}
+            />
+          </Suspense>
         )}
 
         {route.name === 'login' && (
-          <LoginPage onBackToShop={() => navigateTo('/', { name: 'shop' })} />
+          <Suspense fallback={<PanelSkeleton />}>
+            <LazyLoginPage onBackToShop={() => navigateTo('/', { name: 'shop' })} />
+          </Suspense>
         )}
 
         {route.name === 'admin' && (
           authLoading ? (
-            <div className="p-12 text-center text-sm text-[#5C665F]">Checking admin session...</div>
+            <PanelSkeleton />
           ) : role === 'admin' ? (
-            <AdminPanel
-              products={products}
-              colonies={colonies}
-              settings={settings}
-              onRefreshPublic={loadPublicCatalog}
-              onSettingsUpdated={setSettings}
-            />
+            <Suspense fallback={<PanelSkeleton />}>
+              <LazyAdminPanel
+                products={products}
+                colonies={colonies}
+                settings={settings}
+                onRefreshPublic={loadPublicCatalog}
+                onSettingsUpdated={setSettings}
+              />
+            </Suspense>
           ) : (
-            <LoginPage onBackToShop={() => navigateTo('/', { name: 'shop' })} />
+            <Suspense fallback={<PanelSkeleton />}>
+              <LazyLoginPage onBackToShop={() => navigateTo('/', { name: 'shop' })} />
+            </Suspense>
           )
         )}
 
         {route.name === 'rider' && (
           authLoading ? (
-            <div className="p-12 text-center text-sm text-[#5C665F]">Checking rider session...</div>
+            <PanelSkeleton />
           ) : role === 'rider' ? (
-            <RiderPanel />
+            <Suspense fallback={<PanelSkeleton />}>
+              <LazyRiderPanel />
+            </Suspense>
           ) : (
-            <LoginPage onBackToShop={() => navigateTo('/', { name: 'shop' })} />
+            <Suspense fallback={<PanelSkeleton />}>
+              <LazyLoginPage onBackToShop={() => navigateTo('/', { name: 'shop' })} />
+            </Suspense>
           )
         )}
       </main>
 
-      {/* Mobile Customer Bottom Navigation Bar (<= 64px so header + bottom nav <= 15% of viewport) */}
+      {/* Floating WhatsApp Contact Button on all customer pages */}
+      {!isStaffView && (
+        <FloatingWhatsAppButton settings={settings} selectedColony={selectedColony} />
+      )}
+
+      {/* Mobile Customer Bottom Navigation Bar */}
       {!isStaffView && (
         <nav
           aria-label="Mobile Navigation"
@@ -324,17 +384,23 @@ function AppContent() {
         </nav>
       )}
 
-      {/* Checkout Drawer/Modal */}
-      <CheckoutModal
-        open={cartOpen}
-        onClose={() => setCartOpen(false)}
-        selectedColony={selectedColony}
-        settings={settings}
-        onOrderSuccess={(ord) => {
-          setCartOpen(false);
-          setRoute({ name: 'confirmation', order: ord });
-        }}
-      />
+      {/* Lazy-Loaded Checkout Drawer/Modal */}
+      {cartOpen && (
+        <Suspense fallback={null}>
+          <LazyCheckoutModal
+            open={cartOpen}
+            onClose={() => setCartOpen(false)}
+            selectedColony={selectedColony}
+            colonies={colonies}
+            onSelectColony={(col) => setRootColonySlug(col.slug)}
+            settings={settings}
+            onOrderSuccess={(ord) => {
+              setCartOpen(false);
+              setRoute({ name: 'confirmation', order: ord });
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

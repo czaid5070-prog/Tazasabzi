@@ -1,8 +1,8 @@
 /**
- * Resizes and compresses an uploaded image file to a compact base64 JPEG data URL
- * safe to store directly inside a Firestore document (< 140 KB).
+ * Resizes and compresses an uploaded image file to a compact WebP data URL
+ * (max width/height ~600px) for fast mobile loading and safe Firestore storage.
  */
-export async function compressImageFile(file: File, maxDim = 680, maxBytes = 140_000): Promise<string> {
+export async function compressImageFile(file: File, maxDim = 600, maxBytes = 90_000): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Failed to read image file'));
@@ -32,11 +32,15 @@ export async function compressImageFile(file: File, maxDim = 680, maxBytes = 140
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
 
-        let quality = 0.78;
-        let dataUrl = canvas.toDataURL('image/jpeg', quality);
-        while (dataUrl.length > maxBytes && quality > 0.35) {
-          quality -= 0.1;
+        let quality = 0.76;
+        let dataUrl = canvas.toDataURL('image/webp', quality);
+        const mime = dataUrl.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
+        if (mime === 'image/jpeg') {
           dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+        while (dataUrl.length > maxBytes && quality > 0.3) {
+          quality -= 0.1;
+          dataUrl = canvas.toDataURL(mime, quality);
         }
         resolve(dataUrl);
       };

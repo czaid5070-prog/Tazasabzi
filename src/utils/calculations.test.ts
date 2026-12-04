@@ -5,6 +5,7 @@ import {
   aggregateSummaryTotals,
   buildDailySummaryPayload,
   buildGoogleMapsUrl,
+  buildWhatsAppContactUrl,
   buildWhatsAppOrderUrl,
   calculateCartTotals,
   calculateLineTotal,
@@ -109,7 +110,7 @@ test('aggregateSummaryTotals sums weekly/monthly summary docs accurately', () =>
   assert.equal(agg.netProfit, 3600);
 });
 
-test('slugifyColony, sanitizePhone, order ID, maps URL, WhatsApp URL, and CSV work cleanly', () => {
+test('slugifyColony, sanitizePhone, order ID, maps URL, WhatsApp URLs, and CSV work cleanly', () => {
   assert.equal(slugifyColony('Bahria Town Phase 4!'), 'bahria-town-phase-4');
   assert.equal(sanitizePhone('0300-1234567'), '923001234567');
   assert.equal(sanitizePhone('+92 321 7654321'), '923217654321');
@@ -121,7 +122,7 @@ test('slugifyColony, sanitizePhone, order ID, maps URL, WhatsApp URL, and CSV wo
   const maps = buildGoogleMapsUrl(33.5495, 73.1243);
   assert.ok(maps.includes('33.5495'));
 
-  const wa = buildWhatsAppOrderUrl(
+  const waWithPin = buildWhatsAppOrderUrl(
     '03001234567',
     {
       orderNumber: 'TS-1204-8821',
@@ -135,10 +136,41 @@ test('slugifyColony, sanitizePhone, order ID, maps URL, WhatsApp URL, and CSV wo
       lng: 73.1243,
       items: [{ productId: 'tomato', nameEn: 'Tomato', nameUr: 'ٹماٹر', unit: 'kg', qty: 1, pricePerUnit: 140, lineTotal: 140 }],
       total: 190,
+      paymentMethod: 'cod',
     },
     'TazaSabzi'
   );
-  assert.ok(wa.startsWith('https://wa.me/923001234567?text='));
+  assert.ok(waWithPin.startsWith('https://wa.me/923001234567?text='));
+  assert.ok(decodeURIComponent(waWithPin).includes('Map Pin:'));
+
+  const waNoPinJazz = buildWhatsAppOrderUrl(
+    '03001234567',
+    {
+      orderNumber: 'TS-1204-9900',
+      colonyName: 'Model Town',
+      customerName: 'Zara',
+      customerPhone: '03211112222',
+      houseNo: 'Flat 3B',
+      deliverySlot: 'evening',
+      note: '',
+      lat: null,
+      lng: null,
+      items: [{ productId: 'tomato', nameEn: 'Tomato', nameUr: 'ٹماٹر', unit: 'kg', qty: 1, pricePerUnit: 140, lineTotal: 140 }],
+      total: 190,
+      paymentMethod: 'jazzcash',
+      transactionId: 'TID889911',
+    },
+    'TazaSabzi'
+  );
+  const decodedNoPin = decodeURIComponent(waNoPinJazz);
+  assert.ok(!decodedNoPin.includes('Map Pin:'));
+  assert.ok(decodedNoPin.includes('JazzCash (TxID: TID889911)'));
+
+  assert.equal(buildWhatsAppContactUrl('', 'Model Town'), null);
+  const contactUrl = buildWhatsAppContactUrl('03001234567', 'Model Town');
+  assert.ok(contactUrl?.startsWith('https://wa.me/923001234567?text='));
+  assert.ok(decodeURIComponent(contactUrl!).includes('Model Town'));
+  assert.ok(decodeURIComponent(contactUrl!).includes('Assalam-o-Alaikum'));
 
   const csv = toCsvString(['Name', 'Note'], [['Ali', 'Line, 1']]);
   assert.equal(csv, 'Name,Note\nAli,"Line, 1"');

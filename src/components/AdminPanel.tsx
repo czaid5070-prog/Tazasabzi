@@ -15,7 +15,6 @@ import {
   fetchOrdersByDate,
   fetchRiders,
   recomputeAndSaveDailySummary,
-  seedSampleDataIfEmpty,
   syncCustomersFromOrders,
 } from '../lib/firestoreService';
 import type { BusinessSettings, Colony, DailySummary, Order, Product, Rider } from '../types';
@@ -68,10 +67,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setSyncError(null);
     try {
       const today = getTodayDateKey();
-      const seeded = await seedSampleDataIfEmpty();
-      if (seeded) {
-        await onRefreshPublic();
-      }
       const [riderList, ordList] = await Promise.all([fetchRiders(), fetchOrdersByDate(today)]);
       setRiders(riderList);
       setTodayOrders(ordList);
@@ -86,7 +81,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         ? 'Permission check failed. Tap "Refresh Session & Retry" below to sync your verified admin token.'
         : msg);
     }
-  }, [onRefreshPublic]);
+  }, []);
 
   useEffect(() => {
     void syncTodayAndLoad();
@@ -194,7 +189,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             />
           )}
           {activeTab === 'settings' && (
-            <AdminCustomersSettings settings={settings} onSettingsSaved={onSettingsUpdated} />
+            <AdminCustomersSettings
+              settings={settings}
+              onSettingsSaved={onSettingsUpdated}
+              onDataReset={async () => {
+                await onRefreshPublic();
+                await syncTodayAndLoad();
+              }}
+            />
           )}
         </div>
       </div>

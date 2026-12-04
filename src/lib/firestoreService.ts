@@ -12,10 +12,11 @@ import {
   startAfter,
   updateDoc,
   where,
+  writeBatch,
   type QueryConstraint,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { DEFAULT_SETTINGS, SAMPLE_COLONIES, SAMPLE_PRODUCTS } from '../data/seedData';
+import { DEFAULT_SETTINGS } from '../data/seedData';
 import type {
   BusinessSettings,
   Colony,
@@ -34,11 +35,28 @@ import type {
 import { buildDailySummaryPayload, sanitizePhone } from '../utils/calculations';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
+const LEGACY_CACHE_KEYS = [
+  'tazasabzi_products_cache_v1',
+  'tazasabzi_colonies_cache_v1',
+  'tazasabzi_settings_cache_v1',
+  'tazasabzi_customer_profile_v1',
+];
+
 const CACHE_KEYS = {
-  PRODUCTS: 'tazasabzi_products_cache_v1',
-  COLONIES: 'tazasabzi_colonies_cache_v1',
-  SETTINGS: 'tazasabzi_settings_cache_v1',
+  PRODUCTS: 'tazasabzi_products_cache_v2',
+  COLONIES: 'tazasabzi_colonies_cache_v2',
+  SETTINGS: 'tazasabzi_settings_cache_v2',
 };
+
+if (typeof window !== 'undefined') {
+  try {
+    for (const oldKey of LEGACY_CACHE_KEYS) {
+      localStorage.removeItem(oldKey);
+    }
+  } catch {
+    // ignore storage access issues
+  }
+}
 
 function readCache<T>(key: string): T | null {
   try {
@@ -54,6 +72,16 @@ function writeCache<T>(key: string, val: T): void {
     localStorage.setItem(key, JSON.stringify(val));
   } catch {
     // ignore storage quota errors
+  }
+}
+
+export function clearCatalogCaches(): void {
+  try {
+    localStorage.removeItem(CACHE_KEYS.PRODUCTS);
+    localStorage.removeItem(CACHE_KEYS.COLONIES);
+    localStorage.removeItem(CACHE_KEYS.SETTINGS);
+  } catch {
+    // ignore
   }
 }
 
@@ -79,27 +107,33 @@ async function ensureFreshTokenForAdmin(): Promise<void> {
   }
 }
 
+export function hasCachedProducts(): boolean {
+  return readCache<Product[]>(CACHE_KEYS.PRODUCTS) !== null;
+}
+
+export function hasCachedColonies(): boolean {
+  return readCache<Colony[]>(CACHE_KEYS.COLONIES) !== null;
+}
+
 export function getCachedProducts(): Product[] {
-  return readCache<Product[]>(CACHE_KEYS.PRODUCTS) ?? SAMPLE_PRODUCTS;
+  return readCache<Product[]>(CACHE_KEYS.PRODUCTS) ?? [];
 }
 
 export function getCachedColonies(): Colony[] {
-  return readCache<Colony[]>(CACHE_KEYS.COLONIES) ?? SAMPLE_COLONIES;
+  return readCache<Colony[]>(CACHE_KEYS.COLONIES) ?? [];
 }
 
 export function getCachedSettings(): BusinessSettings {
-  return readCache<BusinessSettings>(CACHE_KEYS.SETTINGS) ?? DEFAULT_SETTINGS;
+  const cached = readCache<Partial<BusinessSettings>>(CACHE_KEYS.SETTINGS);
+  return { ...DEFAULT_SETTINGS, ...(cached ?? {}) };
 }
 
 // ---------- PUBLIC CATALOG & SETTINGS ----------
 
 export async function fetchProducts(): Promise<{ products: Product[]; fromFirestore: boolean }> {
   try {
-    const q = query(collection(db, 'products'), orderBy('sortOrder', 'asc'), limit(100));
+    const q = query(collection(db, 'products'), orderBy('sortOrder', 'asc'), limit(80));
     const snap = await getDocs(q);
-    if (snap.empty) {
-      return { products: getCachedProducts(), fromFirestore: false };
-    }
     const products = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }));
     writeCache(CACHE_KEYS.PRODUCTS, products);
     return { products, fromFirestore: true };
@@ -111,11 +145,8 @@ export async function fetchProducts(): Promise<{ products: Product[]; fromFirest
 
 export async function fetchColonies(): Promise<{ colonies: Colony[]; fromFirestore: boolean }> {
   try {
-    const q = query(collection(db, 'colonies'), limit(100));
+    const q = query(collection(db, 'colonies'), limit(50));
     const snap = await getDocs(q);
-    if (snap.empty) {
-      return { colonies: getCachedColonies(), fromFirestore: false };
-    }
     const colonies = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Colony, 'id'>) }));
     writeCache(CACHE_KEYS.COLONIES, colonies);
     return { colonies, fromFirestore: true };
@@ -131,7 +162,10 @@ export async function fetchBusinessSettings(): Promise<BusinessSettings> {
     if (!snap.exists()) {
       return getCachedSettings();
     }
-    const settings = snap.data() as BusinessSettings;
+    const settings: BusinessSettings = {
+      ...DEFAULT_SETTINGS,
+      ...(snap.data() as Partial<BusinessSettings>),
+    };
     writeCache(CACHE_KEYS.SETTINGS, settings);
     return settings;
   } catch {
@@ -166,64 +200,6 @@ export async function fetchOrderById(orderId: string): Promise<Order | null> {
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
   }
-}
-
-// ---------- ADMIN SEEDING ----------
-
-export async function seedSampleDataIfEmpty(): Promise<boolean> {
-  let seeded = false;
-  await ensureFreshTokenForAdmin();
-  try {
-    const colSnap = await getDocs(query(collection(db, 'colonies'), limit(1)));
-    if (colSnap.empty && readCache<Colony[]>(CACHE_KEYS.COLONIES) === null) {
-      for (const c of SAMPLE_COLONIES) {
-        await setDoc(doc(db, 'colonies', c.id), {
-          nameEn: c.nameEn,
-          nameUr: c.nameUr,
-          slug: c.slug,
-          city: c.city,
-          defaultLat: c.defaultLat,
-          defaultLng: c.defaultLng,
-          active: c.active,
-          createdAt: serverTimestamp(),
-        });
-      }
-      writeCache(CACHE_KEYS.COLONIES, SAMPLE_COLONIES);
-      seeded = true;
-    }
-
-    const prodSnap = await getDocs(query(collection(db, 'products'), limit(1)));
-    if (prodSnap.empty && readCache<Product[]>(CACHE_KEYS.PRODUCTS) === null) {
-      for (const p of SAMPLE_PRODUCTS) {
-        await setDoc(doc(db, 'products', p.id), {
-          nameEn: p.nameEn,
-          nameUr: p.nameUr,
-          category: p.category,
-          pricePerUnit: p.pricePerUnit,
-          unit: p.unit,
-          inStock: p.inStock,
-          imageUrl: p.imageUrl,
-          sortOrder: p.sortOrder,
-          updatedAt: serverTimestamp(),
-        });
-      }
-      writeCache(CACHE_KEYS.PRODUCTS, SAMPLE_PRODUCTS);
-      seeded = true;
-    }
-
-    const setSnap = await getDoc(doc(db, 'settings', 'business'));
-    if (!setSnap.exists()) {
-      await setDoc(doc(db, 'settings', 'business'), {
-        ...DEFAULT_SETTINGS,
-        updatedAt: serverTimestamp(),
-      });
-      writeCache(CACHE_KEYS.SETTINGS, DEFAULT_SETTINGS);
-      seeded = true;
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, 'seedInitialData');
-  }
-  return seeded;
 }
 
 // ---------- ADMIN PRODUCTS & COLONIES ----------
@@ -309,6 +285,7 @@ export async function deleteColony(id: string): Promise<void> {
 
 export async function saveBusinessSettings(settings: Omit<BusinessSettings, 'updatedAt'>): Promise<void> {
   const path = 'settings/business';
+  await ensureFreshTokenForAdmin();
   try {
     await setDoc(doc(db, 'settings', 'business'), {
       ...settings,
@@ -478,7 +455,10 @@ export async function fetchCustomers(maxCount = 50): Promise<Customer[]> {
 }
 
 export async function syncCustomersFromOrders(orders: Order[]): Promise<void> {
-  const byPhone = new Map<string, { name: string; phone: string; houseNo: string; slug: string; lat: number; lng: number; count: number; spent: number }>();
+  const byPhone = new Map<
+    string,
+    { name: string; phone: string; houseNo: string; slug: string; lat: number | null; lng: number | null; count: number; spent: number }
+  >();
   for (const o of orders) {
     const cleanPhone = sanitizePhone(o.customerPhone) || o.customerPhone.replace(/\W/g, '');
     if (cleanPhone.length < 7) continue;
@@ -489,16 +469,18 @@ export async function syncCustomersFromOrders(orders: Order[]): Promise<void> {
       prev.name = o.customerName;
       prev.houseNo = o.houseNo;
       prev.slug = o.colonySlug;
-      prev.lat = o.lat;
-      prev.lng = o.lng;
+      if (o.lat != null && o.lng != null) {
+        prev.lat = o.lat;
+        prev.lng = o.lng;
+      }
     } else {
       byPhone.set(cleanPhone, {
         name: o.customerName,
         phone: o.customerPhone,
         houseNo: o.houseNo,
         slug: o.colonySlug,
-        lat: o.lat,
-        lng: o.lng,
+        lat: o.lat ?? null,
+        lng: o.lng ?? null,
         count: 1,
         spent: o.total,
       });
@@ -511,8 +493,8 @@ export async function syncCustomersFromOrders(orders: Order[]): Promise<void> {
         phone: c.phone,
         lastHouseNo: c.houseNo,
         lastColonySlug: c.slug,
-        lastLat: c.lat,
-        lastLng: c.lng,
+        lastLat: c.lat ?? null,
+        lastLng: c.lng ?? null,
         totalOrders: c.count,
         totalSpent: c.spent,
         updatedAt: serverTimestamp(),
@@ -715,3 +697,136 @@ export async function recomputeAndSaveDailySummary(dateKey: string): Promise<Dai
     handleFirestoreError(err, OperationType.WRITE, `dailySummaries/${dateKey}`);
   }
 }
+
+// ---------- ADMIN DATA EXPORT & DANGER ZONE RESET ----------
+
+function isFirestoreQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = String((err as { code?: string }).code ?? '').toLowerCase();
+  const msg = String((err as { message?: string }).message ?? '').toLowerCase();
+  return code.includes('resource-exhausted') || msg.includes('quota') || msg.includes('resource-exhausted');
+}
+
+export async function exportCollectionDocs(
+  collectionName: string,
+  maxDocs = 2000
+): Promise<Record<string, unknown>[]> {
+  await ensureFreshTokenForAdmin();
+  const results: Record<string, unknown>[] = [];
+  let cursor: QueryDocumentSnapshot | null = null;
+
+  try {
+    while (results.length < maxDocs) {
+      const batchLimit = Math.min(500, maxDocs - results.length);
+      const constraints: QueryConstraint[] = cursor
+        ? [startAfter(cursor), limit(batchLimit)]
+        : [limit(batchLimit)];
+      const snap = await getDocs(query(collection(db, collectionName), ...constraints));
+      if (snap.empty) break;
+      for (const d of snap.docs) {
+        results.push({ id: d.id, ...(d.data() as Record<string, unknown>) });
+      }
+      if (snap.docs.length < batchLimit) break;
+      cursor = snap.docs[snap.docs.length - 1];
+    }
+    return results;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, collectionName);
+  }
+}
+
+export async function batchDeleteCollection(
+  collectionName: string,
+  onProgress?: (deletedInCollection: number) => void
+): Promise<{ deleted: number; quotaExceeded: boolean; errorMessage?: string }> {
+  await ensureFreshTokenForAdmin();
+  let deleted = 0;
+
+  try {
+    while (true) {
+      const snap = await getDocs(query(collection(db, collectionName), limit(500)));
+      if (snap.empty) break;
+
+      const batch = writeBatch(db);
+      for (const d of snap.docs) {
+        batch.delete(d.ref);
+      }
+      await batch.commit();
+      deleted += snap.docs.length;
+      onProgress?.(deleted);
+
+      if (snap.docs.length < 500) break;
+    }
+
+    if (collectionName === 'products') {
+      writeCache(CACHE_KEYS.PRODUCTS, []);
+    } else if (collectionName === 'colonies') {
+      writeCache(CACHE_KEYS.COLONIES, []);
+    } else if (collectionName === 'settings') {
+      writeCache(CACHE_KEYS.SETTINGS, DEFAULT_SETTINGS);
+    }
+
+    return { deleted, quotaExceeded: false };
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      return {
+        deleted,
+        quotaExceeded: true,
+        errorMessage: 'Firestore daily free quota reached. Remaining records can be deleted tomorrow.',
+      };
+    }
+    return {
+      deleted,
+      quotaExceeded: false,
+      errorMessage: err instanceof Error ? err.message : `Failed while deleting ${collectionName}.`,
+    };
+  }
+}
+
+export async function resetSupplierBalancesInBatches(): Promise<{
+  updated: number;
+  quotaExceeded: boolean;
+  errorMessage?: string;
+}> {
+  await ensureFreshTokenForAdmin();
+  let updated = 0;
+  let cursor: QueryDocumentSnapshot | null = null;
+
+  try {
+    while (true) {
+      const constraints: QueryConstraint[] = cursor ? [startAfter(cursor), limit(500)] : [limit(500)];
+      const snap = await getDocs(query(collection(db, 'suppliers'), ...constraints));
+      if (snap.empty) break;
+
+      const batch = writeBatch(db);
+      for (const d of snap.docs) {
+        batch.update(d.ref, {
+          totalBought: 0,
+          totalPaid: 0,
+          balance: 0,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      updated += snap.docs.length;
+
+      if (snap.docs.length < 500) break;
+      cursor = snap.docs[snap.docs.length - 1];
+    }
+    return { updated, quotaExceeded: false };
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      return {
+        updated,
+        quotaExceeded: true,
+        errorMessage: 'Firestore daily quota reached while resetting supplier balances. Resume tomorrow.',
+      };
+    }
+    return {
+      updated,
+      quotaExceeded: false,
+      errorMessage: err instanceof Error ? err.message : 'Failed to reset supplier balances.',
+    };
+  }
+}
+

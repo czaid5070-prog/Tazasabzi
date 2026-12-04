@@ -21,8 +21,15 @@ export const OrderConfirmationView: React.FC<OrderConfirmationViewProps> = ({
   const businessName = lang === 'ur' ? settings.businessNameUr : settings.businessNameEn;
   const waHref = buildWhatsAppOrderUrl(settings.whatsappNumber, order, businessName);
 
+  const paymentSummaryLabel =
+    order.paymentMethod === 'jazzcash'
+      ? `${t.jazzcashLabel} · ${t.pendingVerificationBadge}`
+      : order.paymentMethod === 'easypaisa'
+      ? `${t.easypaisaLabel} · ${t.pendingVerificationBadge}`
+      : t.codBadge;
+
   return (
-    <div className="max-w-lg mx-auto py-8 px-4">
+    <div className="max-w-lg mx-auto py-8 px-4 pb-24">
       <div className="bg-white rounded-3xl border border-stone-200 p-6 sm:p-8 shadow-sm space-y-6 text-center">
         <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-[#15803d] flex items-center justify-center mx-auto">
           <CheckCircle2 className="w-9 h-9" />
@@ -35,6 +42,17 @@ export const OrderConfirmationView: React.FC<OrderConfirmationViewProps> = ({
             <span className="font-mono font-bold text-[#1A201C]">{order.orderNumber}</span>
           </p>
         </div>
+
+        {order.paymentMethod !== 'cod' && (
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 space-y-1">
+            <p className="font-bold">{t.paymentVerificationNote}</p>
+            {order.transactionId && (
+              <p className="font-mono">
+                TID: <span className="font-bold">{order.transactionId}</span>
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Receipt Summary */}
         <div className="bg-[#FAF9F6] rounded-2xl border border-stone-200 p-4 text-start space-y-2.5">
@@ -51,13 +69,15 @@ export const OrderConfirmationView: React.FC<OrderConfirmationViewProps> = ({
               </div>
             ))}
           </div>
-          <div className="pt-2 border-t border-stone-200 flex justify-between font-extrabold text-[#1A201C]">
-            <span>{t.total} ({t.codBadge})</span>
-            <span className="text-[#15803d] tabular-nums">{formatRs(order.total)}</span>
+          <div className="pt-2 border-t border-stone-200 flex justify-between font-extrabold text-[#1A201C] gap-2">
+            <span className="text-xs sm:text-sm">
+              {t.total} ({paymentSummaryLabel})
+            </span>
+            <span className="text-[#15803d] tabular-nums shrink-0">{formatRs(order.total)}</span>
           </div>
         </div>
 
-        {/* WhatsApp & Track CTAs (business number never displayed in raw UI) */}
+        {/* WhatsApp & Track CTAs */}
         <div className="space-y-3">
           <a
             href={waHref}
@@ -90,3 +110,5 @@ export const OrderConfirmationView: React.FC<OrderConfirmationViewProps> = ({
     </div>
   );
 };
+
+export default OrderConfirmationView;

@@ -26,6 +26,21 @@ export const OrderStatusPage: React.FC<OrderStatusPageProps> = ({ orderId, onBac
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const buildLocalFallback = (): Order | null => {
+    const local = orderHistory.find((o) => o.id === orderId);
+    if (!local) return null;
+    return {
+      ...local,
+      colonyId: local.colonySlug,
+      paymentMethod: local.paymentMethod ?? 'cod',
+      paymentStatus: local.paymentStatus ?? 'pending',
+      transactionId: local.transactionId ?? '',
+      senderNumber: local.senderNumber ?? '',
+      riderId: '',
+      riderName: '',
+    };
+  };
+
   const loadOrder = async () => {
     setLoading(true);
     setError(null);
@@ -35,34 +50,14 @@ export const OrderStatusPage: React.FC<OrderStatusPageProps> = ({ orderId, onBac
         setOrder(remote);
         updateLocalOrderStatus(orderId, remote.status);
       } else {
-        const local = orderHistory.find((o) => o.id === orderId);
-        if (local) {
-          setOrder({
-            ...local,
-            colonyId: local.colonySlug,
-            paymentMethod: 'cod',
-            paymentStatus: 'pending',
-            riderId: '',
-            riderName: '',
-          });
-        } else {
-          setError(lang === 'ur' ? 'آرڈر نہیں ملا۔' : 'Order not found.');
-        }
+        const fallback = buildLocalFallback();
+        if (fallback) setOrder(fallback);
+        else setError(lang === 'ur' ? 'آرڈر نہیں ملا۔' : 'Order not found.');
       }
     } catch {
-      const local = orderHistory.find((o) => o.id === orderId);
-      if (local) {
-        setOrder({
-          ...local,
-          colonyId: local.colonySlug,
-          paymentMethod: 'cod',
-          paymentStatus: 'pending',
-          riderId: '',
-          riderName: '',
-        });
-      } else {
-        setError(lang === 'ur' ? 'آرڈر لوڈ نہیں ہو سکا۔' : 'Unable to load order details.');
-      }
+      const fallback = buildLocalFallback();
+      if (fallback) setOrder(fallback);
+      else setError(lang === 'ur' ? 'آرڈر لوڈ نہیں ہو سکا۔' : 'Unable to load order details.');
     } finally {
       setLoading(false);
     }
@@ -74,6 +69,16 @@ export const OrderStatusPage: React.FC<OrderStatusPageProps> = ({ orderId, onBac
   }, [orderId]);
 
   const currentIndex = order ? STEPS.findIndex((s) => s.key === order.status) : 0;
+
+  const paymentStatusLabel = order
+    ? order.paymentMethod === 'cod'
+      ? order.paymentStatus === 'paid'
+        ? `${t.codBadge} · ${t.paymentReceivedBadge}`
+        : t.codBadge
+      : `${order.paymentMethod === 'jazzcash' ? t.jazzcashLabel : t.easypaisaLabel} · ${
+          order.paymentStatus === 'paid' ? t.paymentReceivedBadge : t.pendingVerificationBadge
+        }`
+    : '';
 
   return (
     <div className="max-w-xl mx-auto py-6 px-4 pb-24 space-y-4">
@@ -120,7 +125,10 @@ export const OrderStatusPage: React.FC<OrderStatusPageProps> = ({ orderId, onBac
               <div className="text-base font-extrabold text-[#15803d] tabular-nums">
                 {formatRs(order.total)}
               </div>
-              <div className="text-xs text-[#5C665F]">{t.codBadge}</div>
+              <div className="text-xs text-[#5C665F]">{paymentStatusLabel}</div>
+              {order.transactionId && (
+                <div className="text-[11px] font-mono text-[#5C665F]">TID: {order.transactionId}</div>
+              )}
             </div>
           </div>
 
@@ -177,3 +185,5 @@ export const OrderStatusPage: React.FC<OrderStatusPageProps> = ({ orderId, onBac
     </div>
   );
 };
+
+export default OrderStatusPage;

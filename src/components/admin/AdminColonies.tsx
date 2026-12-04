@@ -13,9 +13,9 @@ interface AdminColoniesProps {
 export const AdminColonies: React.FC<AdminColoniesProps> = ({ colonies, onRefresh }) => {
   const [nameEn, setNameEn] = useState('');
   const [nameUr, setNameUr] = useState('');
-  const [city, setCity] = useState('Rawalpindi');
-  const [defaultLat, setDefaultLat] = useState('33.5495');
-  const [defaultLng, setDefaultLng] = useState('73.1243');
+  const [city, setCity] = useState('');
+  const [defaultLat, setDefaultLat] = useState('0');
+  const [defaultLng, setDefaultLng] = useState('0');
   const [saving, setSaving] = useState(false);
   const [qrImages, setQrImages] = useState<Record<string, string>>({});
   const [printColony, setPrintColony] = useState<Colony | null>(null);
@@ -65,8 +65,8 @@ export const AdminColonies: React.FC<AdminColoniesProps> = ({ colonies, onRefres
           nameUr: nameUr.trim(),
           slug,
           city: city.trim() || 'Pakistan',
-          defaultLat: Number(defaultLat) || 33.5495,
-          defaultLng: Number(defaultLng) || 73.1243,
+          defaultLat: Number.isFinite(Number(defaultLat)) ? Number(defaultLat) : 0,
+          defaultLng: Number.isFinite(Number(defaultLng)) ? Number(defaultLng) : 0,
           active: true,
         },
         !alreadyExists

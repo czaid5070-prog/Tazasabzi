@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
-import { Download, MapPin, Phone } from 'lucide-react';
+import { CheckCircle2, Download, Info, MapPin, Phone } from 'lucide-react';
 import { adminUpdateOrder, fetchOrdersPage } from '../../lib/firestoreService';
 import type { Colony, Order, OrderStatus, Rider } from '../../types';
 import { buildGoogleMapsUrl, downloadCsv, formatQtyLabel, formatRs, getTodayDateKey } from '../../utils/calculations';
@@ -12,6 +12,32 @@ interface AdminOrdersProps {
 }
 
 const STATUS_OPTIONS: OrderStatus[] = ['new', 'preparing', 'out_for_delivery', 'delivered'];
+
+function getPaymentBadge(ord: Order): { label: string; className: string } {
+  const methodLabel =
+    ord.paymentMethod === 'jazzcash'
+      ? 'JazzCash'
+      : ord.paymentMethod === 'easypaisa'
+      ? 'Easypaisa'
+      : 'COD';
+
+  if (ord.paymentStatus === 'paid') {
+    return {
+      label: `${methodLabel} · Payment Received`,
+      className: 'bg-emerald-50 text-[#15803d] border-emerald-200',
+    };
+  }
+  if (ord.paymentStatus === 'pending_verification') {
+    return {
+      label: `${methodLabel} · Pending Verification`,
+      className: 'bg-amber-50 text-amber-800 border-amber-200',
+    };
+  }
+  return {
+    label: `${methodLabel} · Collect on Delivery`,
+    className: 'bg-stone-100 text-stone-700 border-stone-200',
+  };
+}
 
 export const AdminOrders: React.FC<AdminOrdersProps> = ({ colonies, riders, onOrderUpdated }) => {
   const [dateFilter, setDateFilter] = useState(getTodayDateKey());
@@ -66,6 +92,19 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({ colonies, riders, onOr
     }
   };
 
+  const handleMarkPaymentReceived = async (orderId: string) => {
+    setSavingId(orderId);
+    try {
+      await adminUpdateOrder(orderId, { paymentStatus: 'paid' });
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, paymentStatus: 'paid' } : o))
+      );
+      await onOrderUpdated();
+    } finally {
+      setSavingId(null);
+    }
+  };
+
   const handleAssignRider = async (orderId: string, riderUid: string) => {
     const rider = riders.find((r) => r.uid === riderUid);
     setSavingId(orderId);
@@ -87,7 +126,22 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({ colonies, riders, onOr
   const handleExportCsv = () => {
     downloadCsv(
       `orders-${dateFilter || 'all'}.csv`,
-      ['Order #', 'Date', 'Colony', 'Customer', 'Phone', 'House/Flat', 'Slot', 'Items', 'Total (Rs)', 'Status', 'Rider'],
+      [
+        'Order #',
+        'Date',
+        'Colony',
+        'Customer',
+        'Phone',
+        'House/Flat',
+        'Slot',
+        'Items',
+        'Total (Rs)',
+        'Payment Method',
+        'Payment Status',
+        'Transaction ID',
+        'Status',
+        'Rider',
+      ],
       orders.map((o) => [
         o.orderNumber,
         o.dateKey,
@@ -98,6 +152,9 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({ colonies, riders, onOr
         o.deliverySlot,
         o.items.map((i) => `${i.nameEn} ${formatQtyLabel(i.qty, i.unit)}`).join('; '),
         o.total,
+        o.paymentMethod,
+        o.paymentStatus,
+        o.transactionId || '',
         o.status,
         o.riderName || 'Unassigned',
       ])
@@ -116,6 +173,16 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({ colonies, riders, onOr
           <Download className="w-4 h-4 text-[#15803d]" />
           <span>Export CSV</span>
         </button>
+      </div>
+
+      {/* Manual Verification Notice */}
+      <div className="rounded-2xl bg-blue-50 border border-blue-200 px-4 py-3 flex items-start gap-2.5 text-xs text-blue-900">
+        <Info className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+        <p>
+          <strong>Manual Payment Verification:</strong> Automatic verification of JazzCash/Easypaisa transfers is not
+          possible without paid gateway APIs. Please match the customer&apos;s Transaction ID (TID) against your
+          JazzCash/Easypaisa SMS or app, then tap <strong>Mark payment received</strong> before dispatching.
+        </p>
       </div>
 
       {/* Filters */}
@@ -185,86 +252,146 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({ colonies, riders, onOr
         </div>
       ) : (
         <div className="space-y-3">
-          {orders.map((ord) => (
-            <div key={ord.id} className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 space-y-3 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <div className="text-xs text-[#5C665F] font-mono">
-                    {ord.orderNumber} · {ord.dateKey} · {ord.deliverySlot}
+          {orders.map((ord) => {
+            const payBadge = getPaymentBadge(ord);
+            const hasPin = ord.lat != null && ord.lng != null;
+            return (
+              <div key={ord.id} className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 space-y-3 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs text-[#5C665F] font-mono">
+                      {ord.orderNumber} · {ord.dateKey} · {ord.deliverySlot}
+                    </div>
+                    <h3 className="text-base font-bold text-[#1A201C]">
+                      {ord.customerName} — {ord.houseNo}
+                    </h3>
+                    <p className="text-xs text-[#5C665F]">
+                      {ord.colonyName} · {ord.customerPhone}
+                    </p>
                   </div>
-                  <h3 className="text-base font-bold text-[#1A201C]">
-                    {ord.customerName} — {ord.houseNo}
-                  </h3>
-                  <p className="text-xs text-[#5C665F]">{ord.colonyName} · {ord.customerPhone}</p>
-                </div>
-                <div className="text-end">
-                  <div className="text-base font-extrabold text-[#15803d] tabular-nums">{formatRs(ord.total)}</div>
-                  <div className="text-xs text-[#5C665F]">{ord.paymentStatus}</div>
-                </div>
-              </div>
-
-              <div className="bg-[#FAF9F6] rounded-xl p-3 text-xs space-y-1">
-                {ord.items.map((item) => (
-                  <div key={item.productId} className="flex justify-between">
-                    <span>{item.nameEn} ({formatQtyLabel(item.qty, item.unit)})</span>
-                    <span className="tabular-nums font-semibold">{formatRs(item.lineTotal)}</span>
+                  <div className="text-end space-y-1.5">
+                    <div className="text-base font-extrabold text-[#15803d] tabular-nums">{formatRs(ord.total)}</div>
+                    <div
+                      className={`inline-block rounded-lg border px-2.5 py-0.5 text-[11px] font-bold ${payBadge.className}`}
+                    >
+                      {payBadge.label}
+                    </div>
                   </div>
-                ))}
-                {ord.note && <div className="text-[#5C665F] pt-1 border-t border-stone-200">Note: {ord.note}</div>}
-              </div>
+                </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-center">
-                <select
-                  aria-label={`Status for ${ord.orderNumber}`}
-                  value={ord.status}
-                  disabled={savingId === ord.id}
-                  onChange={(e) => handleStatusChange(ord.id, e.target.value as OrderStatus)}
-                  className="min-h-[42px] rounded-xl border border-stone-300 px-3 text-xs font-semibold bg-white"
-                >
-                  {STATUS_OPTIONS.map((s) => (
-                    <option key={s} value={s}>
-                      {s.replace(/_/g, ' ')}
-                    </option>
+                {(ord.transactionId || ord.senderNumber) && (
+                  <div className="rounded-xl bg-amber-50/70 border border-amber-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="space-x-3">
+                      {ord.transactionId && (
+                        <span>
+                          TID: <strong className="font-mono text-[#1A201C]">{ord.transactionId}</strong>
+                        </span>
+                      )}
+                      {ord.senderNumber && (
+                        <span>
+                          Sender: <strong className="font-mono text-[#1A201C]">{ord.senderNumber}</strong>
+                        </span>
+                      )}
+                    </div>
+                    {ord.paymentStatus !== 'paid' && (
+                      <button
+                        type="button"
+                        disabled={savingId === ord.id}
+                        onClick={() => handleMarkPaymentReceived(ord.id)}
+                        className="min-h-[34px] px-3 rounded-lg bg-[#15803d] text-white font-bold inline-flex items-center gap-1.5 hover:bg-[#166534] disabled:opacity-60"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Mark payment received</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {!ord.transactionId && ord.paymentStatus !== 'paid' && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={savingId === ord.id}
+                      onClick={() => handleMarkPaymentReceived(ord.id)}
+                      className="min-h-[34px] px-3 rounded-lg border border-emerald-200 bg-emerald-50 text-[#15803d] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-emerald-100 disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Mark payment received</span>
+                    </button>
+                  </div>
+                )}
+
+                <div className="bg-[#FAF9F6] rounded-xl p-3 text-xs space-y-1">
+                  {ord.items.map((item) => (
+                    <div key={item.productId} className="flex justify-between">
+                      <span>
+                        {item.nameEn} ({formatQtyLabel(item.qty, item.unit)})
+                      </span>
+                      <span className="tabular-nums font-semibold">{formatRs(item.lineTotal)}</span>
+                    </div>
                   ))}
-                </select>
+                  {ord.note && <div className="text-[#5C665F] pt-1 border-t border-stone-200">Note: {ord.note}</div>}
+                </div>
 
-                <select
-                  aria-label={`Assign rider for ${ord.orderNumber}`}
-                  value={ord.riderId}
-                  disabled={savingId === ord.id}
-                  onChange={(e) => handleAssignRider(ord.id, e.target.value)}
-                  className="min-h-[42px] rounded-xl border border-stone-300 px-3 text-xs font-semibold bg-white"
-                >
-                  <option value="">Unassigned Rider</option>
-                  {riders
-                    .filter((r) => r.active)
-                    .map((r) => (
-                      <option key={r.uid} value={r.uid}>
-                        {r.name}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-center">
+                  <select
+                    aria-label={`Status for ${ord.orderNumber}`}
+                    value={ord.status}
+                    disabled={savingId === ord.id}
+                    onChange={(e) => handleStatusChange(ord.id, e.target.value as OrderStatus)}
+                    className="min-h-[42px] rounded-xl border border-stone-300 px-3 text-xs font-semibold bg-white"
+                  >
+                    {STATUS_OPTIONS.map((s) => (
+                      <option key={s} value={s}>
+                        {s.replace(/_/g, ' ')}
                       </option>
                     ))}
-                </select>
+                  </select>
 
-                <a
-                  href={buildGoogleMapsUrl(ord.lat, ord.lng)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[42px] rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-[#1A201C] flex items-center justify-center gap-1.5 hover:bg-stone-50"
-                >
-                  <MapPin className="w-4 h-4 text-[#15803d]" />
-                  <span>Google Maps</span>
-                </a>
+                  <select
+                    aria-label={`Assign rider for ${ord.orderNumber}`}
+                    value={ord.riderId}
+                    disabled={savingId === ord.id}
+                    onChange={(e) => handleAssignRider(ord.id, e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-stone-300 px-3 text-xs font-semibold bg-white"
+                  >
+                    <option value="">Unassigned Rider</option>
+                    {riders
+                      .filter((r) => r.active)
+                      .map((r) => (
+                        <option key={r.uid} value={r.uid}>
+                          {r.name}
+                        </option>
+                      ))}
+                  </select>
 
-                <a
-                  href={`tel:${ord.customerPhone}`}
-                  className="min-h-[42px] rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-[#1A201C] flex items-center justify-center gap-1.5 hover:bg-stone-50"
-                >
-                  <Phone className="w-4 h-4 text-[#15803d]" />
-                  <span>Call Customer</span>
-                </a>
+                  {hasPin ? (
+                    <a
+                      href={buildGoogleMapsUrl(ord.lat as number, ord.lng as number)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[42px] rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-[#1A201C] flex items-center justify-center gap-1.5 hover:bg-stone-50"
+                    >
+                      <MapPin className="w-4 h-4 text-[#15803d]" />
+                      <span>Google Maps</span>
+                    </a>
+                  ) : (
+                    <div className="min-h-[42px] rounded-xl border border-stone-200 bg-stone-50 px-3 text-[11px] text-stone-400 flex items-center justify-center">
+                      No GPS pin shared
+                    </div>
+                  )}
+
+                  <a
+                    href={`tel:${ord.customerPhone}`}
+                    className="min-h-[42px] rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-[#1A201C] flex items-center justify-center gap-1.5 hover:bg-stone-50"
+                  >
+                    <Phone className="w-4 h-4 text-[#15803d]" />
+                    <span>Call Customer</span>
+                  </a>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {hasMore && (
             <button

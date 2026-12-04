@@ -42,7 +42,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({ products, onRefres
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const compressed = await compressImageFile(file, 640, 120_000);
+    const compressed = await compressImageFile(file, 600, 90_000);
     setImageUrl(compressed);
   };
 
@@ -65,7 +65,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({ products, onRefres
         pricePerUnit: rate,
         unit,
         inStock,
-        imageUrl: imageUrl || '/src/assets/images/veg_tomato_1796386101675.jpg',
+        imageUrl: imageUrl || '',
         sortOrder: Number(sortOrder) || 10,
       });
       resetForm();

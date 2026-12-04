@@ -59,15 +59,15 @@ service cloud.firestore {
           'orderNumber', 'colonyId', 'colonySlug', 'colonyName',
           'customerName', 'customerPhone', 'houseNo', 'deliverySlot',
           'note', 'lat', 'lng', 'items', 'subtotal', 'deliveryFee',
-          'total', 'paymentMethod', 'paymentStatus', 'status',
-          'riderId', 'riderName', 'dateKey', 'createdAt', 'updatedAt'
+          'total', 'paymentMethod', 'paymentStatus', 'transactionId', 'senderNumber',
+          'status', 'riderId', 'riderName', 'dateKey', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'orderNumber', 'colonyId', 'colonySlug', 'colonyName',
           'customerName', 'customerPhone', 'houseNo', 'deliverySlot',
           'note', 'lat', 'lng', 'items', 'subtotal', 'deliveryFee',
-          'total', 'paymentMethod', 'paymentStatus', 'status',
-          'riderId', 'riderName', 'dateKey', 'createdAt', 'updatedAt'
+          'total', 'paymentMethod', 'paymentStatus', 'transactionId', 'senderNumber',
+          'status', 'riderId', 'riderName', 'dateKey', 'createdAt', 'updatedAt'
         ])
         && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 24
         && isValidId(data.colonyId)
@@ -78,14 +78,15 @@ service cloud.firestore {
         && data.houseNo is string && data.houseNo.size() >= 1 && data.houseNo.size() <= 120
         && data.deliverySlot in ['morning', 'evening']
         && data.note is string && data.note.size() <= 300
-        && data.lat is number && data.lat >= -90 && data.lat <= 90
-        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && ((data.lat == null && data.lng == null) || (data.lat is number && data.lat >= -90 && data.lat <= 90 && data.lng is number && data.lng >= -180 && data.lng <= 180))
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
         && data.subtotal is number && data.subtotal > 0 && data.subtotal <= 500000
         && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 50000
         && data.total is number && data.total > 0 && data.total <= 550000
         && data.paymentMethod in ['cod', 'jazzcash', 'easypaisa']
-        && data.paymentStatus in ['pending', 'paid']
+        && data.paymentStatus in ['pending', 'pending_verification', 'paid']
+        && data.transactionId is string && data.transactionId.size() <= 80
+        && data.senderNumber is string && data.senderNumber.size() <= 25
         && data.status in ['new', 'preparing', 'out_for_delivery', 'delivered']
         && data.riderId is string && data.riderId.size() <= 128
         && data.riderName is string && data.riderName.size() <= 80
@@ -101,8 +102,7 @@ service cloud.firestore {
         && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20
         && data.lastHouseNo is string && data.lastHouseNo.size() <= 120
         && data.lastColonySlug is string && data.lastColonySlug.size() <= 80
-        && data.lastLat is number && data.lastLat >= -90 && data.lastLat <= 90
-        && data.lastLng is number && data.lastLng >= -180 && data.lastLng <= 180
+        && ((data.lastLat == null && data.lastLng == null) || (data.lastLat is number && data.lastLat >= -90 && data.lastLat <= 90 && data.lastLng is number && data.lastLng >= -180 && data.lastLng <= 180))
         && data.totalOrders is number && data.totalOrders >= 0 && data.totalOrders <= 100000
         && data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 100000000
         && data.updatedAt is timestamp;
@@ -197,13 +197,31 @@ service cloud.firestore {
     }
 
     function isValidSettings(data) {
-      return data.keys().hasAll(['businessNameEn', 'businessNameUr', 'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove', 'updatedAt'])
-        && data.keys().hasOnly(['businessNameEn', 'businessNameUr', 'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove', 'updatedAt'])
+      return data.keys().hasAll([
+          'businessNameEn', 'businessNameUr', 'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove',
+          'jazzcashEnabled', 'jazzcashTitle', 'jazzcashNumber', 'jazzcashQr',
+          'easypaisaEnabled', 'easypaisaTitle', 'easypaisaNumber', 'easypaisaQr',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessNameEn', 'businessNameUr', 'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove',
+          'jazzcashEnabled', 'jazzcashTitle', 'jazzcashNumber', 'jazzcashQr',
+          'easypaisaEnabled', 'easypaisaTitle', 'easypaisaNumber', 'easypaisaQr',
+          'updatedAt'
+        ])
         && data.businessNameEn is string && data.businessNameEn.size() >= 2 && data.businessNameEn.size() <= 80
         && data.businessNameUr is string && data.businessNameUr.size() >= 2 && data.businessNameUr.size() <= 100
         && data.whatsappNumber is string && data.whatsappNumber.size() <= 20
         && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 5000
         && data.freeDeliveryAbove is number && data.freeDeliveryAbove >= 0 && data.freeDeliveryAbove <= 100000
+        && data.jazzcashEnabled is bool
+        && data.jazzcashTitle is string && data.jazzcashTitle.size() <= 100
+        && data.jazzcashNumber is string && data.jazzcashNumber.size() <= 30
+        && data.jazzcashQr is string && data.jazzcashQr.size() <= 180000
+        && data.easypaisaEnabled is bool
+        && data.easypaisaTitle is string && data.easypaisaTitle.size() <= 100
+        && data.easypaisaNumber is string && data.easypaisaNumber.size() <= 30
+        && data.easypaisaQr is string && data.easypaisaQr.size() <= 180000
         && data.updatedAt is timestamp;
     }
 
@@ -250,7 +268,10 @@ service cloud.firestore {
         && orderId.size() >= 20
         && isValidOrder(incoming())
         && incoming().status == 'new'
-        && incoming().paymentStatus == 'pending'
+        && (
+          (incoming().paymentMethod == 'cod' && incoming().paymentStatus == 'pending' && incoming().transactionId == '')
+          || (incoming().paymentMethod in ['jazzcash', 'easypaisa'] && incoming().paymentStatus == 'pending_verification' && incoming().transactionId.size() >= 4)
+        )
         && incoming().riderId == ''
         && incoming().riderName == ''
         && incoming().createdAt == request.time

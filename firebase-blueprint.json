@@ -47,14 +47,16 @@
         "houseNo": { "type": "string", "minLength": 1, "maxLength": 120 },
         "deliverySlot": { "type": "string", "enum": ["morning", "evening"] },
         "note": { "type": "string", "maxLength": 300 },
-        "lat": { "type": "number" },
-        "lng": { "type": "number" },
+        "lat": { "type": ["number", "null"] },
+        "lng": { "type": ["number", "null"] },
         "items": { "type": "array" },
         "subtotal": { "type": "number" },
         "deliveryFee": { "type": "number" },
         "total": { "type": "number" },
         "paymentMethod": { "type": "string", "enum": ["cod", "jazzcash", "easypaisa"] },
-        "paymentStatus": { "type": "string", "enum": ["pending", "paid"] },
+        "paymentStatus": { "type": "string", "enum": ["pending", "pending_verification", "paid"] },
+        "transactionId": { "type": "string", "maxLength": 80 },
+        "senderNumber": { "type": "string", "maxLength": 25 },
         "status": { "type": "string", "enum": ["new", "preparing", "out_for_delivery", "delivered"] },
         "riderId": { "type": "string", "maxLength": 128 },
         "riderName": { "type": "string", "maxLength": 80 },
@@ -62,7 +64,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["orderNumber", "colonyId", "colonySlug", "colonyName", "customerName", "customerPhone", "houseNo", "deliverySlot", "note", "lat", "lng", "items", "subtotal", "deliveryFee", "total", "paymentMethod", "paymentStatus", "status", "riderId", "riderName", "dateKey", "createdAt", "updatedAt"]
+      "required": ["orderNumber", "colonyId", "colonySlug", "colonyName", "customerName", "customerPhone", "houseNo", "deliverySlot", "note", "lat", "lng", "items", "subtotal", "deliveryFee", "total", "paymentMethod", "paymentStatus", "transactionId", "senderNumber", "status", "riderId", "riderName", "dateKey", "createdAt", "updatedAt"]
     },
     "Customer": {
       "title": "Customer",
@@ -73,13 +75,13 @@
         "phone": { "type": "string", "minLength": 7, "maxLength": 20 },
         "lastHouseNo": { "type": "string", "maxLength": 120 },
         "lastColonySlug": { "type": "string", "maxLength": 80 },
-        "lastLat": { "type": "number" },
-        "lastLng": { "type": "number" },
+        "lastLat": { "type": ["number", "null"] },
+        "lastLng": { "type": ["number", "null"] },
         "totalOrders": { "type": "number" },
         "totalSpent": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["name", "phone", "lastHouseNo", "lastColonySlug", "totalOrders", "totalSpent", "updatedAt"]
+      "required": ["name", "phone", "lastHouseNo", "lastColonySlug", "lastLat", "lastLng", "totalOrders", "totalSpent", "updatedAt"]
     },
     "Rider": {
       "title": "Rider",
@@ -202,7 +204,7 @@
     },
     "BusinessSettings": {
       "title": "BusinessSettings",
-      "description": "Publicly readable business WhatsApp & branding configuration.",
+      "description": "Publicly readable business WhatsApp, payment methods & branding configuration.",
       "type": "object",
       "properties": {
         "businessNameEn": { "type": "string", "minLength": 2, "maxLength": 80 },
@@ -210,9 +212,22 @@
         "whatsappNumber": { "type": "string", "maxLength": 20 },
         "deliveryFee": { "type": "number" },
         "freeDeliveryAbove": { "type": "number" },
+        "jazzcashEnabled": { "type": "boolean" },
+        "jazzcashTitle": { "type": "string", "maxLength": 100 },
+        "jazzcashNumber": { "type": "string", "maxLength": 30 },
+        "jazzcashQr": { "type": "string", "maxLength": 180000 },
+        "easypaisaEnabled": { "type": "boolean" },
+        "easypaisaTitle": { "type": "string", "maxLength": 100 },
+        "easypaisaNumber": { "type": "string", "maxLength": 30 },
+        "easypaisaQr": { "type": "string", "maxLength": 180000 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["businessNameEn", "businessNameUr", "whatsappNumber", "deliveryFee", "freeDeliveryAbove", "updatedAt"]
+      "required": [
+        "businessNameEn", "businessNameUr", "whatsappNumber", "deliveryFee", "freeDeliveryAbove",
+        "jazzcashEnabled", "jazzcashTitle", "jazzcashNumber", "jazzcashQr",
+        "easypaisaEnabled", "easypaisaTitle", "easypaisaNumber", "easypaisaQr",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {

@@ -3,9 +3,9 @@
 @layer base {
   :root {
     --font-display: 'Plus Jakarta Sans', 'Noto Naskh Arabic', system-ui, sans-serif;
-    --font-body: 'DM Sans', 'Noto Naskh Arabic', system-ui, sans-serif;
+    --font-body: 'Plus Jakarta Sans', 'Noto Naskh Arabic', system-ui, sans-serif;
     --font-urdu: 'Noto Naskh Arabic', system-ui, sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
   body {

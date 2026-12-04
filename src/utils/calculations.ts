@@ -232,14 +232,22 @@ export function buildWhatsAppOrderUrl(
     houseNo: string;
     deliverySlot: 'morning' | 'evening';
     note: string;
-    lat: number;
-    lng: number;
+    lat: number | null;
+    lng: number | null;
     items: OrderItem[];
     total: number;
+    paymentMethod?: 'cod' | 'jazzcash' | 'easypaisa';
+    transactionId?: string;
   },
   businessName: string
 ): string {
   const digits = sanitizePhone(businessWhatsappRaw);
+  const paymentLabel =
+    order.paymentMethod === 'jazzcash'
+      ? `JazzCash (TxID: ${order.transactionId || 'N/A'})`
+      : order.paymentMethod === 'easypaisa'
+      ? `Easypaisa (TxID: ${order.transactionId || 'N/A'})`
+      : 'Cash on Delivery (COD)';
   const lines = [
     `*${businessName} - New Order #${order.orderNumber}*`,
     `Colony: ${order.colonyName}`,
@@ -252,14 +260,29 @@ export function buildWhatsAppOrderUrl(
       (i) => `- ${i.nameEn} (${i.nameUr}): ${formatQtyLabel(i.qty, i.unit, 'en')} = ${formatRs(i.lineTotal)}`
     ),
     '',
-    `*Total (COD): ${formatRs(order.total)}*`,
-    `Map Pin: ${buildGoogleMapsUrl(order.lat, order.lng)}`,
+    `*Total: ${formatRs(order.total)}*`,
+    `Payment: ${paymentLabel}`,
   ];
+  if (order.lat != null && order.lng != null) {
+    lines.push(`Map Pin: ${buildGoogleMapsUrl(order.lat, order.lng)}`);
+  }
   if (order.note.trim()) {
     lines.push(`Note: ${order.note.trim()}`);
   }
   const encodedText = encodeURIComponent(lines.join('\n'));
   return digits ? `https://wa.me/${digits}?text=${encodedText}` : `https://wa.me/?text=${encodedText}`;
+}
+
+export function buildWhatsAppContactUrl(
+  businessWhatsappRaw: string,
+  colonyName?: string
+): string | null {
+  const digits = sanitizePhone(businessWhatsappRaw);
+  if (!digits) return null;
+  const greeting = colonyName
+    ? `Assalam-o-Alaikum! Mujhe ${colonyName} ke liye fresh sabzi order ya maloomat chahiye.`
+    : `Assalam-o-Alaikum! Mujhe fresh sabzi order ya maloomat chahiye.`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(greeting)}`;
 }
 
 export function escapeCsvCell(val: unknown): string {

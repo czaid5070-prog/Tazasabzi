@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Minus, Plus, Search, ShoppingBasket, Sprout } from 'lucide-react';
+import { Check, MapPin, Minus, Plus, Search, ShoppingBasket, Sprout } from 'lucide-react';
 import { motion } from 'motion/react';
 import { HERO_IMAGE_URL } from '../data/seedData';
 import { useCart } from '../contexts/CartContext';
@@ -11,10 +11,13 @@ import { getCategoryLabel, getUnitLabel } from '../utils/i18n';
 interface CustomerStorefrontProps {
   products: Product[];
   colonies: Colony[];
-  selectedColony: Colony;
+  selectedColony: Colony | null;
+  lockedColonySlug?: string;
   onSelectColony: (colony: Colony) => void;
+  onGoHome: () => void;
   settings: BusinessSettings;
-  loading: boolean;
+  productsLoading: boolean;
+  coloniesLoading: boolean;
   onOpenCart: () => void;
 }
 
@@ -24,9 +27,12 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
   products,
   colonies,
   selectedColony,
+  lockedColonySlug,
   onSelectColony,
+  onGoHome,
   settings,
-  loading,
+  productsLoading,
+  coloniesLoading,
   onOpenCart,
 }) => {
   const { lang, t } = useLanguage();
@@ -35,6 +41,8 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
   const [activeCategory, setActiveCategory] = useState<ProductCategory | 'all'>('all');
   const [customInputOpen, setCustomInputOpen] = useState<Record<string, boolean>>({});
   const [customGrams, setCustomGrams] = useState<Record<string, string>>({});
+
+  const activeColonies = useMemo(() => colonies.filter((c) => c.active), [colonies]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -58,6 +66,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
     items.find((i) => i.product.id === productId)?.qty ?? 0;
 
   const businessTitle = lang === 'ur' ? settings.businessNameUr : settings.businessNameEn;
+  const isLockedNotFound = Boolean(lockedColonySlug && !coloniesLoading && !selectedColony);
 
   return (
     <div className="space-y-6 pb-28 md:pb-10">
@@ -79,37 +88,97 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
               </p>
             </div>
 
-            {/* Colony Picker */}
-            <div className="bg-[#FAF9F6] border border-stone-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <span className="text-xs text-[#5C665F] block">{t.deliveringTo}</span>
-                <span className="text-sm font-bold text-[#1A201C]">
-                  {lang === 'ur' ? selectedColony.nameUr : selectedColony.nameEn} · {selectedColony.city}
-                </span>
+            {/* Colony Status / Picker (strictly from Firestore, locked on /c/<slug>) */}
+            {coloniesLoading ? (
+              <div
+                aria-label="Loading delivery colony"
+                className="bg-[#FAF9F6] border border-stone-200 rounded-2xl p-3.5 animate-pulse flex items-center justify-between gap-3"
+              >
+                <div className="space-y-2 flex-1">
+                  <div className="h-3 bg-stone-200 rounded w-24" />
+                  <div className="h-4 bg-stone-200 rounded w-48" />
+                </div>
+                <div className="h-10 bg-stone-200 rounded-xl w-32 shrink-0" />
               </div>
-              <div className="shrink-0">
-                <label htmlFor="colony-select" className="sr-only">
-                  {t.selectColony}
-                </label>
-                <select
-                  id="colony-select"
-                  value={selectedColony.slug}
-                  onChange={(e) => {
-                    const found = colonies.find((c) => c.slug === e.target.value);
-                    if (found) onSelectColony(found);
-                  }}
-                  className="w-full sm:w-auto min-h-[44px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-semibold text-[#1A201C] focus:outline-none focus:ring-2 focus:ring-[#15803d]"
-                >
-                  {colonies
-                    .filter((c) => c.active)
-                    .map((c) => (
+            ) : lockedColonySlug ? (
+              selectedColony ? (
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#15803d] text-white flex items-center justify-center shrink-0">
+                    <MapPin className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-xs text-[#15803d] font-semibold block">{t.deliveringTo}</span>
+                    <span className="text-base font-extrabold text-[#1A201C] block leading-snug">
+                      {lang === 'ur' ? selectedColony.nameUr : selectedColony.nameEn} · {selectedColony.city}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-amber-900">
+                      {lang === 'ur'
+                        ? 'یہ کالونی فی الحال فعال نہیں یا موجود نہیں ہے'
+                        : 'This colony link is unavailable or inactive'}
+                    </p>
+                    <p className="text-xs text-amber-800 mt-0.5">
+                      {lang === 'ur'
+                        ? 'دستیاب کالونیوں میں سے منتخب کرنے کے لیے نیچے کلک کریں۔'
+                        : 'Browse available active colonies from the main shop page.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onGoHome}
+                    className="min-h-[40px] px-4 rounded-xl bg-[#15803d] text-white text-xs font-bold shrink-0 hover:bg-[#166534]"
+                  >
+                    {lang === 'ur' ? 'کالونیاں دیکھیں' : 'View Colonies'}
+                  </button>
+                </div>
+              )
+            ) : activeColonies.length === 0 ? (
+              <div className="bg-stone-50 border border-stone-200 rounded-2xl p-4 text-sm text-[#5C665F]">
+                {lang === 'ur'
+                  ? 'ابھی کوئی کالونی شامل نہیں کی گئی۔ براہِ کرم ایڈمن پینل سے کالونی شامل کریں۔'
+                  : 'No active delivery colonies available yet. Please check back soon.'}
+              </div>
+            ) : (
+              <div className="bg-[#FAF9F6] border border-stone-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs text-[#5C665F] block">{t.deliveringTo}</span>
+                  <span className="text-sm font-bold text-[#1A201C]">
+                    {selectedColony
+                      ? `${lang === 'ur' ? selectedColony.nameUr : selectedColony.nameEn} · ${selectedColony.city}`
+                      : t.selectColony}
+                  </span>
+                </div>
+                <div className="shrink-0">
+                  <label htmlFor="colony-select" className="sr-only">
+                    {t.selectColony}
+                  </label>
+                  <select
+                    id="colony-select"
+                    value={selectedColony?.slug ?? ''}
+                    onChange={(e) => {
+                      const found = activeColonies.find((c) => c.slug === e.target.value);
+                      if (found) onSelectColony(found);
+                    }}
+                    className="w-full sm:w-auto min-h-[44px] rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-semibold text-[#1A201C] focus:outline-none focus:ring-2 focus:ring-[#15803d]"
+                  >
+                    {!selectedColony && (
+                      <option value="" disabled>
+                        {t.selectColony}
+                      </option>
+                    )}
+                    {activeColonies.map((c) => (
                       <option key={c.id} value={c.slug}>
                         {lang === 'ur' ? c.nameUr : c.nameEn}
                       </option>
                     ))}
-                </select>
+                  </select>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="lg:col-span-5 relative min-h-[200px] lg:min-h-[280px] bg-stone-100">
@@ -117,6 +186,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
               src={HERO_IMAGE_URL}
               alt="Fresh Pakistani farm vegetables"
               referrerPolicy="no-referrer"
+              decoding="async"
               className="w-full h-full object-cover lg:absolute lg:inset-0"
             />
           </div>
@@ -173,7 +243,7 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
       </section>
 
       {/* Product Grid */}
-      {loading ? (
+      {productsLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {Array.from({ length: 8 }).map((_, idx) => (
             <div key={idx} className="bg-white rounded-2xl border border-stone-200 overflow-hidden animate-pulse">
@@ -193,7 +263,13 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
             {lang === 'ur' ? 'کوئی سبزی نہیں ملی' : 'No vegetables found'}
           </p>
           <p className="text-sm text-[#5C665F]">
-            {lang === 'ur' ? 'تلاش تبدیل کر کے دوبارہ کوشش کریں۔' : 'Try clearing your search or switching category.'}
+            {products.length === 0
+              ? lang === 'ur'
+                ? 'آج کی سبزی فہرست ابھی اپڈیٹ ہو رہی ہے۔'
+                : 'Today’s fresh vegetable catalog is being updated.'
+              : lang === 'ur'
+              ? 'تلاش تبدیل کر کے دوبارہ کوشش کریں۔'
+              : 'Try clearing your search or switching category.'}
           </p>
         </div>
       ) : (
@@ -226,6 +302,10 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
                       <img
                         src={product.imageUrl}
                         alt={`${product.nameEn} ${product.nameUr}`}
+                        loading="lazy"
+                        decoding="async"
+                        width={400}
+                        height={300}
                         referrerPolicy="no-referrer"
                         className={`w-full h-full object-cover transition-transform duration-300 ${
                           product.inStock ? 'hover:scale-105' : 'opacity-60 grayscale'
@@ -269,13 +349,13 @@ export const CustomerStorefront: React.FC<CustomerStorefrontProps> = ({
 
                 {/* Quantity Selector & Add Action */}
                 <div className="px-4 pb-4 pt-2 border-t border-stone-100 space-y-2.5">
-                  {!product.inStock ? (
+                  {!product.inStock || isLockedNotFound ? (
                     <button
                       type="button"
                       disabled
                       className="w-full min-h-[44px] rounded-xl bg-stone-100 text-stone-400 text-xs font-semibold cursor-not-allowed"
                     >
-                      {t.outOfStock}
+                      {!product.inStock ? t.outOfStock : lang === 'ur' ? 'کالونی دستیاب نہیں' : 'Colony Unavailable'}
                     </button>
                   ) : (
                     <>

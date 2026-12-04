@@ -33,3 +33,12 @@ test('firestore.rules covers every collection from firebase-blueprint.json', () 
     assert.ok(rulesContent.includes(`match /${colName}/`), `Missing rules match block for ${colName}`);
   }
 });
+
+test('firestore.rules supports optional location and manual JazzCash/Easypaisa verification', () => {
+  assert.match(rulesContent, /data\.lat == null && data\.lng == null/);
+  assert.match(rulesContent, /pending_verification/);
+  assert.match(rulesContent, /incoming\(\)\.transactionId\.size\(\) >= 4/);
+  assert.match(rulesContent, /jazzcashEnabled/);
+  assert.match(rulesContent, /easypaisaEnabled/);
+});
+
