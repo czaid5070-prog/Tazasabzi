@@ -1,0 +1,345 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerifiedEmail() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isAdminEmail() {
+      return isVerifiedEmail() && request.auth.token.email == 'zaidtabassum03@gmail.com';
+    }
+    function isAdmin() {
+      return isAdminEmail() || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+    function isRider() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+        && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.active == true;
+    }
+
+    // Validation Helpers
+    function isValidColony(data) {
+      return data.keys().hasAll(['nameEn', 'nameUr', 'slug', 'city', 'defaultLat', 'defaultLng', 'active', 'createdAt'])
+        && data.keys().hasOnly(['nameEn', 'nameUr', 'slug', 'city', 'defaultLat', 'defaultLng', 'active', 'createdAt'])
+        && data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 100
+        && data.nameUr is string && data.nameUr.size() >= 2 && data.nameUr.size() <= 120
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.defaultLat is number && data.defaultLat >= -90 && data.defaultLat <= 90
+        && data.defaultLng is number && data.defaultLng >= -180 && data.defaultLng <= 180
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['nameEn', 'nameUr', 'category', 'pricePerUnit', 'unit', 'inStock', 'imageUrl', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly(['nameEn', 'nameUr', 'category', 'pricePerUnit', 'unit', 'inStock', 'imageUrl', 'sortOrder', 'updatedAt'])
+        && data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 80
+        && data.nameUr is string && data.nameUr.size() >= 1 && data.nameUr.size() <= 100
+        && data.category in ['leafy', 'root', 'everyday', 'herbs', 'seasonal']
+        && data.pricePerUnit is number && data.pricePerUnit > 0 && data.pricePerUnit <= 100000
+        && data.unit in ['kg', 'dozen', 'bunch']
+        && data.inStock is bool
+        && data.imageUrl is string && data.imageUrl.size() <= 250000
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'colonyId', 'colonySlug', 'colonyName',
+          'customerName', 'customerPhone', 'houseNo', 'deliverySlot',
+          'note', 'lat', 'lng', 'items', 'subtotal', 'deliveryFee',
+          'total', 'paymentMethod', 'paymentStatus', 'status',
+          'riderId', 'riderName', 'dateKey', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderNumber', 'colonyId', 'colonySlug', 'colonyName',
+          'customerName', 'customerPhone', 'houseNo', 'deliverySlot',
+          'note', 'lat', 'lng', 'items', 'subtotal', 'deliveryFee',
+          'total', 'paymentMethod', 'paymentStatus', 'status',
+          'riderId', 'riderName', 'dateKey', 'createdAt', 'updatedAt'
+        ])
+        && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 24
+        && isValidId(data.colonyId)
+        && data.colonySlug is string && data.colonySlug.size() >= 2 && data.colonySlug.size() <= 80
+        && data.colonyName is string && data.colonyName.size() >= 2 && data.colonyName.size() <= 100
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 80
+        && data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 20
+        && data.houseNo is string && data.houseNo.size() >= 1 && data.houseNo.size() <= 120
+        && data.deliverySlot in ['morning', 'evening']
+        && data.note is string && data.note.size() <= 300
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
+        && data.subtotal is number && data.subtotal > 0 && data.subtotal <= 500000
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 50000
+        && data.total is number && data.total > 0 && data.total <= 550000
+        && data.paymentMethod in ['cod', 'jazzcash', 'easypaisa']
+        && data.paymentStatus in ['pending', 'paid']
+        && data.status in ['new', 'preparing', 'out_for_delivery', 'delivered']
+        && data.riderId is string && data.riderId.size() <= 128
+        && data.riderName is string && data.riderName.size() <= 80
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['name', 'phone', 'lastHouseNo', 'lastColonySlug', 'lastLat', 'lastLng', 'totalOrders', 'totalSpent', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'phone', 'lastHouseNo', 'lastColonySlug', 'lastLat', 'lastLng', 'totalOrders', 'totalSpent', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20
+        && data.lastHouseNo is string && data.lastHouseNo.size() <= 120
+        && data.lastColonySlug is string && data.lastColonySlug.size() <= 80
+        && data.lastLat is number && data.lastLat >= -90 && data.lastLat <= 90
+        && data.lastLng is number && data.lastLng >= -180 && data.lastLng <= 180
+        && data.totalOrders is number && data.totalOrders >= 0 && data.totalOrders <= 100000
+        && data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 100000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRider(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'phone', 'active', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'active', 'createdAt'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.phone is string && data.phone.size() <= 20
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll(['name', 'phone', 'mandiLocation', 'totalBought', 'totalPaid', 'balance', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'phone', 'mandiLocation', 'totalBought', 'totalPaid', 'balance', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.phone is string && data.phone.size() <= 20
+        && data.mandiLocation is string && data.mandiLocation.size() <= 120
+        && data.totalBought is number && data.totalBought >= 0
+        && data.totalPaid is number && data.totalPaid >= 0
+        && data.balance is number
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchase(data) {
+      return data.keys().hasAll(['dateKey', 'vegetableName', 'productId', 'kgBought', 'ratePerKg', 'totalAmount', 'supplierId', 'supplierName', 'amountPaidNow', 'note', 'createdAt'])
+        && data.keys().hasOnly(['dateKey', 'vegetableName', 'productId', 'kgBought', 'ratePerKg', 'totalAmount', 'supplierId', 'supplierName', 'amountPaidNow', 'note', 'createdAt'])
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.vegetableName is string && data.vegetableName.size() >= 1 && data.vegetableName.size() <= 80
+        && data.productId is string && data.productId.size() <= 128
+        && data.kgBought is number && data.kgBought > 0 && data.kgBought <= 50000
+        && data.ratePerKg is number && data.ratePerKg >= 0 && data.ratePerKg <= 100000
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000
+        && isValidId(data.supplierId)
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 100
+        && data.amountPaidNow is number && data.amountPaidNow >= 0 && data.amountPaidNow <= 10000000
+        && data.note is string && data.note.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupplierPayment(data) {
+      return data.keys().hasAll(['supplierId', 'supplierName', 'dateKey', 'amount', 'note', 'createdAt'])
+        && data.keys().hasOnly(['supplierId', 'supplierName', 'dateKey', 'amount', 'note', 'createdAt'])
+        && isValidId(data.supplierId)
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 100
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && data.note is string && data.note.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['dateKey', 'category', 'amount', 'note', 'receiptImage', 'createdAt'])
+        && data.keys().hasOnly(['dateKey', 'category', 'amount', 'note', 'receiptImage', 'createdAt'])
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.category in ['petrol', 'rider_salary', 'packing', 'mobile_load', 'other']
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && data.note is string && data.note.size() <= 250
+        && data.receiptImage is string && data.receiptImage.size() <= 250000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCustomerCredit(data) {
+      return data.keys().hasAll(['customerName', 'customerPhone', 'amountDue', 'amountPaid', 'balance', 'note', 'dateKey', 'updatedAt'])
+        && data.keys().hasOnly(['customerName', 'customerPhone', 'amountDue', 'amountPaid', 'balance', 'note', 'dateKey', 'updatedAt'])
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 80
+        && data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 20
+        && data.amountDue is number && data.amountDue >= 0 && data.amountDue <= 10000000
+        && data.amountPaid is number && data.amountPaid >= 0 && data.amountPaid <= 10000000
+        && data.balance is number
+        && data.note is string && data.note.size() <= 250
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailySummary(data) {
+      return data.keys().hasAll(['dateKey', 'ordersCount', 'totalSales', 'totalMandiPurchases', 'totalMandiPaid', 'totalOtherExpenses', 'grossProfit', 'netProfit', 'updatedAt'])
+        && data.keys().hasOnly(['dateKey', 'ordersCount', 'totalSales', 'totalMandiPurchases', 'totalMandiPaid', 'totalOtherExpenses', 'grossProfit', 'netProfit', 'updatedAt'])
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.ordersCount is number && data.ordersCount >= 0
+        && data.totalSales is number && data.totalSales >= 0
+        && data.totalMandiPurchases is number && data.totalMandiPurchases >= 0
+        && data.totalMandiPaid is number && data.totalMandiPaid >= 0
+        && data.totalOtherExpenses is number && data.totalOtherExpenses >= 0
+        && data.grossProfit is number
+        && data.netProfit is number
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['businessNameEn', 'businessNameUr', 'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove', 'updatedAt'])
+        && data.keys().hasOnly(['businessNameEn', 'businessNameUr', 'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove', 'updatedAt'])
+        && data.businessNameEn is string && data.businessNameEn.size() >= 2 && data.businessNameEn.size() <= 80
+        && data.businessNameUr is string && data.businessNameUr.size() >= 2 && data.businessNameUr.size() <= 100
+        && data.whatsappNumber is string && data.whatsappNumber.size() <= 20
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 5000
+        && data.freeDeliveryAbove is number && data.freeDeliveryAbove >= 0 && data.freeDeliveryAbove <= 100000
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection check doc
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // Publicly readable catalog & colonies
+    match /colonies/{colonyId} {
+      allow get: if isValidId(colonyId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(colonyId) && isValidColony(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(colonyId) && isValidColony(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(colonyId);
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Settings (WhatsApp number publicly readable at /settings/business, writable only by admin)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'business' || isAdmin());
+      allow list: if isAdminEmail();
+      allow create: if isAdmin() && isValidId(settingId) && isValidSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settingId) && isValidSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // Orders
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin()
+        || (isRider() && existing().riderId == request.auth.uid)
+        || orderId.size() >= 20
+      );
+      allow list: if isAdminEmail() || (isSignedIn() && resource.data.riderId == request.auth.uid);
+      allow create: if isValidId(orderId)
+        && orderId.size() >= 20
+        && isValidOrder(incoming())
+        && incoming().status == 'new'
+        && incoming().paymentStatus == 'pending'
+        && incoming().riderId == ''
+        && incoming().riderName == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().colonyId == existing().colonyId
+        && incoming().orderNumber == existing().orderNumber
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'riderId', 'riderName', 'paymentStatus', 'updatedAt']))
+          || (
+            isRider()
+            && existing().riderId == request.auth.uid
+            && existing().status != 'delivered'
+            && incoming().status == 'delivered'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Riders & Admins
+    match /riders/{riderId} {
+      allow get: if isValidId(riderId) && (isAdmin() || (isSignedIn() && request.auth.uid == riderId));
+      allow list: if isAdminEmail();
+      allow create: if isAdmin() && isValidId(riderId) && isValidRider(incoming()) && incoming().uid == riderId && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(riderId) && isValidRider(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(riderId);
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isSignedIn() && request.auth.uid == adminId));
+      allow list: if isAdminEmail();
+      allow create, update, delete: if isAdminEmail() && isValidId(adminId);
+    }
+
+    // Admin-only collections
+    match /customers/{customerId} {
+      allow get: if isAdmin() && isValidId(customerId);
+      allow list: if isAdminEmail();
+      allow create, update: if isAdmin() && isValidId(customerId) && isValidCustomer(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(customerId);
+    }
+
+    match /suppliers/{supplierId} {
+      allow get: if isAdmin() && isValidId(supplierId);
+      allow list: if isAdminEmail();
+      allow create, update: if isAdmin() && isValidId(supplierId) && isValidSupplier(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(supplierId);
+    }
+
+    match /purchases/{purchaseId} {
+      allow get: if isAdmin() && isValidId(purchaseId);
+      allow list: if isAdminEmail();
+      allow create: if isAdmin() && isValidId(purchaseId) && isValidPurchase(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(purchaseId) && isValidPurchase(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(purchaseId);
+    }
+
+    match /supplierPayments/{paymentId} {
+      allow get: if isAdmin() && isValidId(paymentId);
+      allow list: if isAdminEmail();
+      allow create: if isAdmin() && isValidId(paymentId) && isValidSupplierPayment(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(paymentId) && isValidSupplierPayment(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isAdmin() && isValidId(expenseId);
+      allow list: if isAdminEmail();
+      allow create: if isAdmin() && isValidId(expenseId) && isValidExpense(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(expenseId) && isValidExpense(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(expenseId);
+    }
+
+    match /customerCredit/{creditId} {
+      allow get: if isAdmin() && isValidId(creditId);
+      allow list: if isAdminEmail();
+      allow create, update: if isAdmin() && isValidId(creditId) && isValidCustomerCredit(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(creditId);
+    }
+
+    match /dailySummaries/{dateKey} {
+      allow get: if isAdmin() && isValidId(dateKey);
+      allow list: if isAdminEmail();
+      allow create, update: if isAdmin() && isValidId(dateKey) && isValidDailySummary(incoming()) && incoming().dateKey == dateKey && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(dateKey);
+    }
+  }
+}
