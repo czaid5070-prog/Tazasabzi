@@ -1,3 +1,4 @@
+// v2
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,

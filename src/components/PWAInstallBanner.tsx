@@ -1,3 +1,4 @@
+// v2
 import React, { useEffect, useState } from 'react';
 import { Download, WifiOff, X } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';

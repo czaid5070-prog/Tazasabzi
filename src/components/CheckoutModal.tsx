@@ -1,3 +1,4 @@
+// v2
 import React, { Suspense, useMemo, useState } from 'react';
 import {
   Banknote,

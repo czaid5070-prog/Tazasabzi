@@ -1,3 +1,4 @@
+// v2
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { Language } from '../types';
 import { translations } from '../utils/i18n';

@@ -1,3 +1,4 @@
+// v2
 import heroFreshSabziImg from '../assets/images/hero_fresh_sabzi_1796386101395.jpg';
 import type { BusinessSettings } from '../types';
 

@@ -1,3 +1,4 @@
+// v2
 /**
  * Resizes and compresses an uploaded image file to a compact WebP data URL
  * (max width/height ~600px) for fast mobile loading and safe Firestore storage.

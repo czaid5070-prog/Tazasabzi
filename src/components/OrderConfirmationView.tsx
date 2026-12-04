@@ -1,3 +1,4 @@
+// v2
 import React from 'react';
 import { CheckCircle2, MessageCircle, Navigation } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';

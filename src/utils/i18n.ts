@@ -1,3 +1,4 @@
+// v2
 import type { ExpenseCategory, Language, OrderStatus, ProductCategory, ProductUnit } from '../types';
 
 export const translations = {

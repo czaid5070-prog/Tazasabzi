@@ -1,3 +1,4 @@
+// v2
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, KeyRound, Mail, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';

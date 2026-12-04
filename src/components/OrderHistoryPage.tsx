@@ -1,3 +1,4 @@
+// v2
 import React from 'react';
 import { Clock, RotateCcw, ShoppingBag } from 'lucide-react';
 import { useCart } from '../contexts/CartContext';

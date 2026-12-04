@@ -1,3 +1,4 @@
+// v2
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Clock, Globe, KeyRound, ShoppingBasket, Sprout } from 'lucide-react';
 import { CustomerStorefront } from './components/CustomerStorefront';

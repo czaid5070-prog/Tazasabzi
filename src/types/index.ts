@@ -1,3 +1,4 @@
+// v2
 export type Language = 'en' | 'ur';
 
 export type ProductCategory = 'leafy' | 'root' | 'everyday' | 'herbs' | 'seasonal';

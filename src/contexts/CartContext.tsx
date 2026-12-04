@@ -1,3 +1,4 @@
+// v2
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { CartItem, LocalOrderRecord, Product, SavedCustomerProfile } from '../types';
 

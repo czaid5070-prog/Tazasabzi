@@ -1,3 +1,4 @@
+// v2
 import React, { useState } from 'react';
 import { RefreshCw, ShoppingBag, TrendingUp, Wallet } from 'lucide-react';
 import type { DailySummary, Order } from '../../types';

@@ -1,3 +1,4 @@
+// v2
 import React, { useState } from 'react';
 import { Check, Edit3, Plus, Trash2, Upload } from 'lucide-react';
 import { deleteProduct, saveProduct } from '../../lib/firestoreService';

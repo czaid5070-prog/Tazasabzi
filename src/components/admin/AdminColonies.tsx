@@ -1,3 +1,4 @@
+// v2
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Download, Plus, Printer, Trash2 } from 'lucide-react';
